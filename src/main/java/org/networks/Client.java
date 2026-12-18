@@ -1,12 +1,15 @@
+package org.networks;
+
 import java.io.*;
 import java.net.Socket;
 
 public class Client {
 
-    private static final String savePath = "clientFiles"; 
+    private static final String savePath = "clientFiles";
+    private static final int TOTAL_FILES = 160;
 
-    static void requestFromServer(String ip, int port, String request){
-        try(Socket socket = new Socket(ip, port)) {
+    static void requestFromServer(String ip, int port, String request) {
+        try (Socket socket = new Socket(ip, port)) {
 
             BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()));
             DataInputStream in = new DataInputStream(socket.getInputStream());
@@ -47,95 +50,81 @@ public class Client {
                             remaining -= bytesRead;
                         }
                     }
-
-                        //System.out.println("Downloaded: " + filename);
                 }
             }
 
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+        } catch (IOException e) {
+            e.printStackTrace();
         }
-    
-    
+    }
 
+    // usage: Client <filesFromA> <filesFromB> <serverA_ip> <serverB_ip>
     public static void main(String[] args) {
 
+        if (args.length < 4) {
+            System.err.println("Usage: Client <filesFromA> <filesFromB> <serverA_ip> <serverB_ip>");
+            return;
+        }
+
         new File(savePath).mkdirs();
-        int filesFromA = Integer.parseInt(args[0]); // how many files from A server
+        int filesFromA = Integer.parseInt(args[0]); // how many files per request to server A
         int filesFromB = Integer.parseInt(args[1]);
 
         int AServerPort = 5000;
         int BServerPort = 5001;
-        String AServerIP = (args[2]);
-        String BServerIP = (args[3]);
+        String AServerIP = args[2];
+        String BServerIP = args[3];
 
-        int i = 1; // index for the first file
-        boolean flag = true;
-        Long TimeA=0L;
-        Long TimeB=0L;
-
-        if(filesFromA > 160 || filesFromB > 160){
-            flag = false;
+        if (filesFromA < 1 || filesFromB < 1 || filesFromA > TOTAL_FILES || filesFromB > TOTAL_FILES) {
+            System.err.println("Batch sizes must be between 1 and " + TOTAL_FILES);
+            return;
         }
-        
-        String request = "";
 
-        while(flag) {
-            if(i>160) {
-                flag = false;
-                break;
-            }
+        int i = 1; // index of the next file to request
+        long timeA = 0L;
+        long timeB = 0L;
+
+        while (i <= TOTAL_FILES) {
 
             // request for server A
+            String request = buildRequest(i, filesFromA);
+            if (request.isEmpty()) {
+                break;
+            }
             long startTimeA = System.currentTimeMillis();
-
-            for (int j = i; j < filesFromA+i && j<=160; j++){
-                if(j == filesFromA+i-1){
-                    request += format(j);
-                } else {
-                request += format(j) + ",";
-                }
-            }
-            if(request == ""){
-                break;
-            }else{
             requestFromServer(AServerIP, AServerPort, request);
-            }
-            long endTimeA = System.currentTimeMillis() - startTimeA;
-            TimeA += endTimeA;
-
-            request = "";
+            timeA += System.currentTimeMillis() - startTimeA;
             i += filesFromA;
-            
-            long startTimeB = System.currentTimeMillis();
-          // request for server B  
-            for (int j = i; j < filesFromB+i && j<=160; j++){
-                if(j == filesFromB+i-1){
-                    request += format(j);
-                } else {
-                request += format(j) + ",";
-                }
-            }
-            if(request == ""){
+
+            // request for server B
+            request = buildRequest(i, filesFromB);
+            if (request.isEmpty()) {
                 break;
-            }else{
-            requestFromServer(BServerIP, BServerPort, request);
             }
-            long endTimeB = System.currentTimeMillis() - startTimeB;
-            TimeB += endTimeB;
-            request = "";
+            long startTimeB = System.currentTimeMillis();
+            requestFromServer(BServerIP, BServerPort, request);
+            timeB += System.currentTimeMillis() - startTimeB;
             i += filesFromB;
-        } 
-        System.out.println("Time for the A server: " + TimeA + " ms");
-        System.out.println("Time for the B server: " + TimeB + " ms");
-        long totalTime = TimeA+TimeB;
-        System.out.println("Total time for both servers: " + totalTime + " ms");
+        }
+
+        System.out.println("Time for the A server: " + timeA + " ms");
+        System.out.println("Time for the B server: " + timeB + " ms");
+        System.out.println("Total time for both servers: " + (timeA + timeB) + " ms");
+    }
+
+    // comma-separated list of `count` file names starting at index `start`
+    private static String buildRequest(int start, int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int j = start; j < start + count && j <= TOTAL_FILES; j++) {
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(format(j));
+        }
+        return sb.toString();
     }
 
     private static String format(int i) {
         return String.format("s%03d.m4s", i);
     }
 }
-
-
